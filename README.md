@@ -1,6 +1,6 @@
 # OneDS
 
-OneDS is a Python tool that converts Nintendo DS (`.nds`) games into single-screen versions that only use the top screen.
+OneDS is a Python modding tool that modifies Nintendo DS (`.nds`) games into single-screen versions that only use the top screen.
 
 ## Scope
 
