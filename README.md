@@ -6,11 +6,11 @@ OneDS is a Python modding tool that modifies Nintendo DS (`.nds`) games into sin
 
 OneDS specifically targets Nintendo DS games that **do not rely on the touch screen as a primary control method**—games where core gameplay already works with D-pad/buttons, and the bottom screen is mainly used for HUD elements, secondary menus, or occasional prompts.
 
-### Target Games
+### Supported Games
 
-| Game | Game Codes | Status |
-| :--- | :--- | :--- |
-| **New Super Mario Bros.** | `A2DE` (USA), `A2DP` (EUR), `A2DJ` (JPN), `A2DK` (KOR) | First target (in progress) |
+| Game | Game Codes | Status | Guide |
+| :--- | :--- | :--- | :--- |
+| **New Super Mario Bros.** | `A2DE` (USA), `A2DP` (EUR), `A2DJ` (JPN), `A2DK` (KOR) | Playable (single-player Mario Game) | [Guide](docs/games/new-super-mario-bros.md) |
 
 ## Tech Stack
 
@@ -23,6 +23,9 @@ OneDS specifically targets Nintendo DS games that **do not rely on the touch scr
 ```text
 OneDS/
 ├── pyproject.toml
+├── docs/
+│   └── games/
+│       └── new-super-mario-bros.md   # Per-game player guide & controls
 ├── src/
 │   └── oneds/
 │       ├── cli.py          # CLI entry point (inspect, list-games, patch)
@@ -31,6 +34,7 @@ OneDS/
 │           ├── base.py     # GamePatch interface
 │           └── nsmb.py     # New Super Mario Bros. patch module
 └── tests/
+    ├── test_nsmb_patch.py
     └── test_rom.py
 ```
 
