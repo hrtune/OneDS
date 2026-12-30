@@ -6,7 +6,7 @@ OneDS is a Python modding tool that modifies Nintendo DS (`.nds`) games into sin
 
 OneDS specifically targets Nintendo DS games that **do not rely on the touch screen as a primary control method**—games where core gameplay already works with D-pad/buttons, and the bottom screen is mainly used for HUD elements, secondary menus, or occasional prompts.
 
-### Supported Games
+## Supported Games
 
 | Game | Game Codes | Status | Guide |
 | :--- | :--- | :--- | :--- |
