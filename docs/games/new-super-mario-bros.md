@@ -45,6 +45,20 @@ python oneds.py patch "New Super Mario Bros.nds"
 
 Outputs `New Super Mario Bros (OneDS).nds` by default (use `-o <path>` to override).
 
+## Conversion Considerations & Testing Checklist
+
+Areas still to verify or consider across a full single-player playthrough:
+
+- [x] **Options Menu** (from in-stage Pause Menu or Stage Select `Start` menu): Verify it renders on the top screen and works without touch.
+- [x] **Toad Houses** (Red / Green / Mega Mushroom): Verify item-block/chest selection and prompts stay on the top screen and work with buttons only.
+- [x] **World Map Prompts**: Verify post-Tower/Castle **Save** prompts, **Star Coin signs** (spending 5 Star Coins to unlock paths/Toad Houses), and **Warp Cannons** work cleanly on the top screen.
+- [x] **File Select Sub-actions**: Verify creating, copying, and erasing save files stay on the top screen without touch.
+- [x] **Game Over / Continue Screen**: Verify the Game Over prompt renders on the top screen and responds to buttons.
+- [ ] **Bosses, Ending & Credits**: Verify the World 8 finale, Peach rescue cutscene, and credits don't rely on the bottom screen or swap displays.
+- [ ] **Vertical / 2-Screen Setpieces**: Test tall vertical towers, climbing areas, and boss rooms to ensure no other overlay or camera mode hides gameplay off-screen.
+- [ ] **Non-English World Select Banner**: Localize the *"Select a world to travel there."* banner graphic for European non-English UI files (`EFR`, `EGE`, `EIT`, `ESP`).
+- [ ] **Additional Regions & Revisions**: Test and enable `A2DJ` (JPN), `A2DK` (KOR), and Rev 1 builds.
+
 ## Scope & Limitations
 
 - Targets the **single-player Mario Game** mode; *Minigames* and *Mario vs. Luigi* are not targeted.

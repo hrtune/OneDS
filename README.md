@@ -45,13 +45,34 @@ OneDS/
 
 ## Setup
 
-### Using `uv` (recommended)
+### 1. Clone the repository
 
 ```bash
-uv sync --extra dev
+git clone https://github.com/hrtune/OneDS.git
+cd OneDS
 ```
 
-### Using `venv` + `pip`
+### 2. Install dependencies with `uv` (recommended)
+
+If you don't have [`uv`](https://docs.astral.sh/uv/) installed yet:
+
+```bash
+# macOS / Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Then install OneDS and its dependencies into `.venv`:
+
+```bash
+uv sync
+```
+
+*(For development / running tests, use `uv sync --extra dev`.)*
+
+### Alternative: Using `venv` + `pip`
 
 ```bash
 python3 -m venv .venv
