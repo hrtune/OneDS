@@ -35,9 +35,14 @@ def cmd_list_games(_args: argparse.Namespace) -> int:
     return 0
 
 
+def default_output_path(input_path: Path) -> Path:
+    """Return the default output path: '<input_stem> (OneDS).nds'."""
+    return input_path.with_stem(f"{input_path.stem} (OneDS)")
+
+
 def cmd_patch(args: argparse.Namespace) -> int:
     input_path = Path(args.input_rom)
-    output_path = Path(args.output) if args.output else input_path.with_stem(f"{input_path.stem}_oneds")
+    output_path = Path(args.output) if args.output else default_output_path(input_path)
 
     header = read_header(input_path)
     patch = get_patch_for_game(header.game_code)

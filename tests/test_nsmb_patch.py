@@ -11,6 +11,9 @@ from oneds.patches.nsmb import (
     patch_omit_boot_copyright,
     patch_omit_title_menu,
     patch_pause_menu_bmg,
+    patch_stage_keep_main_on_top,
+    patch_stage_swap_ov52,
+    patch_stage_swap_ov54,
     patch_world_map_select_screen,
 )
 
@@ -76,6 +79,8 @@ def test_patch_world_map_select_screen_rewrites_sub_and_installs_hook() -> None:
     ov0 = bytearray(0x400)
     # ov8 0x020: WorldMap::onCreate REG_DISPCNT_SUB enable
     ov8[0x020:0x02C] = _pack(0xE3C00C1F, 0xE3800C1F, 0xE5810000)
+    # ov8 0x040: WorldMap REG_POWCNT1 bottom-screen swap
+    ov8[0x040:0x048] = _pack(0xE3C00902, 0xE1C300B0)
     # ov8 0x080: Start menu open function with SFX call (bl to 0x000)
     ov8[0x090:0x09C] = _pack(0xE3A000EB, 0xE1A01005, 0xEBFFFFD8)
     # ov8 0x100: World Map bottom-screen touch handler + PC-relative literals & BL
@@ -104,9 +109,11 @@ def test_patch_world_map_select_screen_rewrites_sub_and_installs_hook() -> None:
     offsets = patch_world_map_select_screen(ov8, ov0)
 
     assert offsets["hide_world_map_sub"] == 0x020
+    assert offsets["keep_world_map_main_on_top"] == 0x040
     assert offsets["disable_world_map_touch"] == 0x100
     assert offsets["world_select_cave"] == 0x044
     assert ov8[0x020:0x02C] == _pack(0xE3C00C1F, 0xE1A00000, 0xE5810000)
+    assert ov8[0x040:0x048] == _pack(0xE3800902, 0xE1C300B0)
     assert ov8[0x100:0x104] == _pack(0xE12FFF1E)  # bx lr
     assert ov0[0x040:0x044] == _pack(0xE12FFF1E)  # bx lr
     (hook_word,) = struct.unpack_from("<I", ov8, 0x40C)
@@ -165,3 +172,18 @@ def test_patch_menu_window_8_lines_retiles_canvas_and_caps_cursor_loop() -> None
     assert _pack(0xE3A0200E, 0xE0020291, 0xE2421000, 0xE2611080) in buf
     assert _pack(0xE5D31175, 0xE5923820, 0xE281100E, 0xE0831001) in buf
     assert _pack(0xE3A00006, 0xE2844001, 0xE1540000, 0x3AFFFFEF) in buf
+
+
+def test_patch_stage_keep_main_on_top_rewrites_bicne_to_orrne() -> None:
+    buf = bytearray(b"\x00" * 16 + _pack(0x11D100B0, 0x13C00902, 0x11C100B0) + b"\x00" * 16)
+    offsets = patch_stage_keep_main_on_top(buf)
+    assert offsets["stage_keep_main_on_top"] == 16
+    assert buf[16:28] == _pack(0x11D100B0, 0x13800902, 0x11C100B0)
+
+    buf52 = bytearray(b"\x00" * 8 + _pack(0xE1D200B0, 0xE3C00902, 0xE1C200B0) + b"\x00" * 8)
+    assert patch_stage_swap_ov52(buf52)["stage_swap_ov52"] == 8
+    assert buf52[8:20] == _pack(0xE1D200B0, 0xE3800902, 0xE1C200B0)
+
+    buf54 = bytearray(b"\x00" * 8 + _pack(0xE1D310B0, 0xE3C11902, 0xE1C310B0) + b"\x00" * 8)
+    assert patch_stage_swap_ov54(buf54)["stage_swap_ov54"] == 8
+    assert buf54[8:20] == _pack(0xE1D310B0, 0xE3811902, 0xE1C310B0)

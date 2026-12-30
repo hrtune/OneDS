@@ -38,7 +38,10 @@ BOOT_OVERLAY_ID = 1
 STAGE_HUD_OVERLAY_ID = 0
 WORLD_MAP_OVERLAY_ID = 8
 TITLE_OVERLAY_ID = 9
+STAGE_ENGINE_OVERLAY_ID = 10
 MENU_WINDOW_OVERLAY_ID = 11
+STAGE_SWAP_OVERLAY_52_ID = 52
+STAGE_SWAP_OVERLAY_54_ID = 54
 
 # 12-byte fixed-width ASCII item names for getInventoryItem(0) values 0..5
 _ITEM_NAMES_12 = (
@@ -370,6 +373,14 @@ def patch_world_map_select_screen(
         _pack_arm(0xE3C00C1F, 0xE3800C1F, 0xE5810000),
         _pack_arm(0xE3C00C1F, 0xE1A00000, 0xE5810000),
         "world map Sub BG/OBJ enable",
+    )
+
+    # Prevent World Map from ever swapping Engine A (Main) to the bottom screen:
+    offsets["keep_world_map_main_on_top"] = _replace_unique(
+        ov8_data,
+        _pack_arm(0xE3C00902, 0xE1C300B0),
+        _pack_arm(0xE3800902, 0xE1C300B0),
+        "world map REG_POWCNT1 screen swap",
     )
 
     touch_fn_off = _find_unique(
@@ -1312,6 +1323,45 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
     return offsets
 
 
+def patch_stage_keep_main_on_top(ov10_data: bytearray) -> dict[str, int]:
+    """Prevent in-stage view/sub-area transitions (pipes, bonus rooms, towers, Toad Houses)
+    from swapping Engine A (Main gameplay) to the bottom screen via REG_POWCNT1 bit 15.
+
+    In ov9_010 (0x02127d3c), when a view's swap-screen flag (bit 0 of view+0xf) is set,
+    NSMB executes `bicne r0, r0, #0x8000 ; strhne r0, [r1]` on REG_POWCNT1 (0x04000304).
+    Changing `bicne` -> `orrne` keeps Engine A on the top screen in every stage view.
+    """
+    off = _replace_unique(
+        ov10_data,
+        _pack_arm(0x11D100B0, 0x13C00902, 0x11C100B0),
+        _pack_arm(0x11D100B0, 0x13800902, 0x11C100B0),
+        "stage view REG_POWCNT1 bottom-screen swap",
+    )
+    return {"stage_keep_main_on_top": off}
+
+
+def patch_stage_swap_ov52(ov52_data: bytearray) -> dict[str, int]:
+    """Prevent ov9_052 (stage pipe/sub-area camera) from swapping Engine A to the bottom screen."""
+    off = _replace_unique(
+        ov52_data,
+        _pack_arm(0xE1D200B0, 0xE3C00902, 0xE1C200B0),
+        _pack_arm(0xE1D200B0, 0xE3800902, 0xE1C200B0),
+        "ov9_052 REG_POWCNT1 bottom-screen swap",
+    )
+    return {"stage_swap_ov52": off}
+
+
+def patch_stage_swap_ov54(ov54_data: bytearray) -> dict[str, int]:
+    """Prevent ov9_054 (stage pipe/sub-area camera) from swapping Engine A to the bottom screen."""
+    off = _replace_unique(
+        ov54_data,
+        _pack_arm(0xE1D310B0, 0xE3C11902, 0xE1C310B0),
+        _pack_arm(0xE1D310B0, 0xE3811902, 0xE1C310B0),
+        "ov9_054 REG_POWCNT1 bottom-screen swap",
+    )
+    return {"stage_swap_ov54": off}
+
+
 def patch_menu_window_frame_ov11(ov11_data: bytearray) -> dict[str, int]:
     """Expand the 28-sprite MenuWindow white-framed black box in Overlay 11 from 112px to 128px.
 
@@ -1411,6 +1461,9 @@ class NewSuperMarioBrosPatch(GamePatch):
 
         _apply_overlay_patch(rom, overlays, BOOT_OVERLAY_ID, patch_omit_boot_copyright)
         _apply_overlay_patch(rom, overlays, TITLE_OVERLAY_ID, patch_omit_title_menu)
+        _apply_overlay_patch(rom, overlays, STAGE_ENGINE_OVERLAY_ID, patch_stage_keep_main_on_top)
+        _apply_overlay_patch(rom, overlays, STAGE_SWAP_OVERLAY_52_ID, patch_stage_swap_ov52)
+        _apply_overlay_patch(rom, overlays, STAGE_SWAP_OVERLAY_54_ID, patch_stage_swap_ov54)
         _apply_overlay_patch(rom, overlays, MENU_WINDOW_OVERLAY_ID, patch_menu_window_frame_ov11)
         _patch_all_game_bmgs(rom)
 

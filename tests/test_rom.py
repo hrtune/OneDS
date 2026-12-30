@@ -64,3 +64,11 @@ def test_nsmb_patch_registered(code: str) -> None:
 
 def test_unknown_game_returns_none() -> None:
     assert get_patch_for_game("XXXX") is None
+
+
+def test_default_output_path_format() -> None:
+    from oneds.cli import default_output_path
+
+    assert default_output_path(Path("New Super Mario Bros.nds")) == Path(
+        "New Super Mario Bros (OneDS).nds"
+    )

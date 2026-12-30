@@ -59,8 +59,11 @@ oneds list-games
 # Inspect an .nds ROM header and check support
 oneds inspect path/to/game.nds
 
-# Patch an .nds ROM (once implemented for the target game)
-oneds patch path/to/game.nds -o path/to/game_oneds.nds
+# Patch an .nds ROM (outputs "<Title> (OneDS).nds" by default)
+oneds patch "path/to/New Super Mario Bros.nds"
+
+# Or specify a custom output path
+oneds patch "path/to/New Super Mario Bros.nds" -o "path/to/New Super Mario Bros (OneDS).nds"
 ```
 
 ## Running Tests
