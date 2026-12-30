@@ -1,5 +1,6 @@
-# Nintendo DS ROMs
+# Nintendo DS ROMs & emulator saves
 *.nds
+*.sav
 
 # Python
 __pycache__/

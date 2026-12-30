@@ -10,7 +10,7 @@ OneDS specifically targets Nintendo DS games that **do not rely on the touch scr
 
 | Game | Game Codes | Status | Guide |
 | :--- | :--- | :--- | :--- |
-| **New Super Mario Bros.** | `A2DE` (USA), `A2DP` (EUR), `A2DJ` (JPN), `A2DK` (KOR) | Playable (single-player Mario Game) | [Guide](docs/games/new-super-mario-bros.md) |
+| **New Super Mario Bros.** | `A2DE` (USA), `A2DP` (EUR) | Playable (single-player Mario Game) | [Guide](docs/games/new-super-mario-bros.md) |
 
 ## Tech Stack
 
@@ -22,13 +22,14 @@ OneDS specifically targets Nintendo DS games that **do not rely on the touch scr
 
 ```text
 OneDS/
+├── oneds.py                # Root CLI entry point
 ├── pyproject.toml
 ├── docs/
 │   └── games/
 │       └── new-super-mario-bros.md   # Per-game player guide & controls
 ├── src/
 │   └── oneds/
-│       ├── cli.py          # CLI entry point (inspect, list-games, patch)
+│       ├── cli.py          # CLI implementation (inspect, list-games, patch)
 │       ├── rom.py          # .nds header parsing & ROM helpers
 │       └── patches/
 │           ├── base.py     # GamePatch interface
@@ -56,19 +57,23 @@ pip install -e ".[dev]"
 
 ## Usage
 
+Run directly from the repository root with `oneds.py` (or `uv run python oneds.py ...`):
+
 ```bash
-# List targeted games
-oneds list-games
+# List supported games
+python oneds.py list-games
 
 # Inspect an .nds ROM header and check support
-oneds inspect path/to/game.nds
+python oneds.py inspect "path/to/New Super Mario Bros.nds"
 
 # Patch an .nds ROM (outputs "<Title> (OneDS).nds" by default)
-oneds patch "path/to/New Super Mario Bros.nds"
+python oneds.py patch "path/to/New Super Mario Bros.nds"
 
 # Or specify a custom output path
-oneds patch "path/to/New Super Mario Bros.nds" -o "path/to/New Super Mario Bros (OneDS).nds"
+python oneds.py patch "path/to/New Super Mario Bros.nds" -o "path/to/New Super Mario Bros (OneDS).nds"
 ```
+
+> If your virtual environment is activated (or you use `uv run oneds ...`), you can also run `oneds` directly instead of `python oneds.py`.
 
 ## Running Tests
 

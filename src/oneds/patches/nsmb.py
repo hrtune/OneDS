@@ -415,21 +415,20 @@ def patch_world_map_select_screen(
         raise ValueError("Could not find menu SFX call inside Start menu open function")
     play_sfx_ram = ov8_ram_base + _decode_arm_bl_target(ov8_data, sfx_rel + 8)
 
-    # Locate bouncing ▼ indicator draw (`ldr r0, [r0, #0x20]` @ 0x020e2d40):
-    arrow_pat_off = _find_unique(
+    # Locate bouncing ▼ indicator draw (`ldr r0, [r0, #0x20]`):
+    arrow_hook_off = _find_unique(
         ov8_data,
-        _pack_arm(0xE59F03B0, 0xE5992880, 0xE5900020, 0xE2822D07, 0xE1A03001, 0xE0820180),
+        _pack_arm(0xE5900020, 0xE2822D07, 0xE1A03001, 0xE0820180, 0xE3A02001),
         "world map bouncing arrow indicator",
     )
-    arrow_hook_off = arrow_pat_off + 8
 
-    # Locate end of 30-frame world-bounce travel animation (`bl play_sfx(0x30, 0)` @ 0x020e3450):
+    # Locate end of 30-frame world-bounce travel animation (`bl play_sfx(0x30, 0)`):
     travel_pat_off = _find_unique(
         ov8_data,
-        _pack_arm(0xE59F3044, 0xE3A00030, 0xE3A01000, 0xE5832000),
+        _pack_arm(0xE3A00030, 0xE3A01000, 0xE5832000),
         "world travel finish SFX",
     )
-    travel_sfx_off = travel_pat_off + 16
+    travel_sfx_off = travel_pat_off + 12
 
     # Claim dead bottom-screen Stage HUD Mario-progress-bar OAM draw function in ov9_000 (556B):
     cave_fn_off = _find_unique(
@@ -818,17 +817,20 @@ def patch_world_select_banner(bncd_bytes: bytes, bncl_bytes: bytes) -> tuple[byt
 
 
 def patch_pause_menu_bmg(bmg_bytes: bytes) -> bytes:
-    """Append 'Use Item' and line-by-line white-text Score/Mario/Star Coin info to Pause Menu BMG."""
+    """Remove 'Quit' and append 'Use Item' + Score/Mario/Star Coin info to Pause Menu BMG."""
     bmg = ndspy.bmg.BMG(bmg_bytes)
     for msg_id in (10, 11):
         if msg_id >= len(bmg.messages):
             raise ValueError(f"Expected message {msg_id} in game.bmg")
         parts = list(bmg.messages[msg_id].stringParts)
+        # Strip the trailing '\nQuit' (localized) line from the last string part:
+        if parts and isinstance(parts[-1], str) and "\n" in parts[-1]:
+            parts[-1] = parts[-1][: parts[-1].rfind("\n")]
         parts.append(
             "\nUse Item:             "
             "\nScore: 00000000"
             "\nMario x 00"
-            "\nStar Coin: 0 / 3"
+            "\nStar Coin: \u2606 \u2606 \u2606"
         )
         bmg.messages[msg_id].stringParts = parts
     return bmg.save()
@@ -927,18 +929,42 @@ def patch_menu_window_8_lines(arm9_sec0: bytearray) -> dict[str, int]:
     )
 
     # 6. Font renderer line spacing (3px -> 0px) and newline Y step (16px -> 14px):
-    offsets["menu_font_spacing"] = _replace_unique(
-        arm9_sec0,
-        _pack_arm(0xE3A00003, 0xE5C50175, 0xE3A0000D, 0xE5C50170),
-        _pack_arm(0xE3A00000, 0xE5C50175, 0xE3A0000D, 0xE5C50170),
-        "MenuWindow font line spacing",
-    )
-    offsets["menu_newline_step"] = _replace_unique(
-        arm9_sec0,
-        _pack_arm(0xE5D31175, 0xE5923820, 0xE2811010, 0xE0831001),
-        _pack_arm(0xE5D31175, 0xE5923820, 0xE281100E, 0xE0831001),
-        "MenuWindow font newline Y step",
-    )
+    #    EUR (A2DP) uses struct offsets 0x175/0x170/0x820; USA (A2DE) uses 0x151/0x14c/0x5e0.
+    for old_sp, new_sp in (
+        (
+            _pack_arm(0xE3A00003, 0xE5C50175, 0xE3A0000D, 0xE5C50170),
+            _pack_arm(0xE3A00000, 0xE5C50175, 0xE3A0000D, 0xE5C50170),
+        ),
+        (
+            _pack_arm(0xE3A00003, 0xE5C50151, 0xE3A0000D, 0xE5C5014C),
+            _pack_arm(0xE3A00000, 0xE5C50151, 0xE3A0000D, 0xE5C5014C),
+        ),
+    ):
+        if old_sp in arm9_sec0:
+            offsets["menu_font_spacing"] = _replace_unique(
+                arm9_sec0, old_sp, new_sp, "MenuWindow font line spacing"
+            )
+            break
+    else:
+        raise ValueError("Could not find expected ARM pattern for: MenuWindow font line spacing")
+
+    for old_nl, new_nl in (
+        (
+            _pack_arm(0xE5D31175, 0xE5923820, 0xE2811010, 0xE0831001),
+            _pack_arm(0xE5D31175, 0xE5923820, 0xE281100E, 0xE0831001),
+        ),
+        (
+            _pack_arm(0xE5D31151, 0xE59235E0, 0xE2811010, 0xE0831001),
+            _pack_arm(0xE5D31151, 0xE59235E0, 0xE281100E, 0xE0831001),
+        ),
+    ):
+        if old_nl in arm9_sec0:
+            offsets["menu_newline_step"] = _replace_unique(
+                arm9_sec0, old_nl, new_nl, "MenuWindow font newline Y step"
+            )
+            break
+    else:
+        raise ValueError("Could not find expected ARM pattern for: MenuWindow font newline Y step")
 
     # 7. Cap cursor-X loop at 6 lines so lines 6..7 never overflow [r6+0x64..0x6f]:
     offsets["menu_cursor_x_cap"] = _replace_unique(
@@ -982,13 +1008,8 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
         "stage Sub BG/OBJ enable (0x1c00)",
     )
 
-    # 2. Extend Pause Menu cursor down limit from 3 -> 4 (`cmp r0, #3` -> `cmp r0, #4`):
-    offsets["pause_cursor_max_4"] = _replace_unique(
-        ov0_data,
-        _pack_arm(0xE5D00000, 0xE3500003, 0x2A000024, 0xE3A000E5),
-        _pack_arm(0xE5D00000, 0xE3500004, 0x2A000024, 0xE3A000E5),
-        "pause menu cursor max index",
-    )
+    # 2. Pause Menu cursor max index stays at its native 3:
+    #    0=Continue, 1=Return to map, 2=Options, 3=Use Item (Quit removed).
 
     # 3. Locate Pause Menu open call (`bl PauseMenu_OpenWindow`) in Start press handler:
     #    mov r1, #0 ; strb r1, [r0] ; bl PauseMenu_OpenWindow ; ldr r0, [pc, #0x298] ; mov r1, #0 ; strb r1, [r0]
@@ -1010,20 +1031,27 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
     cleared_flag_addr = _decode_arm_pc_ldr_value(ov0_data, open_win_anchor - 4)
     bmg_ptr_addr = _decode_arm_pc_ldr_value(ov0_data, open_win_anchor + 40)
 
-    # 4. Locate Pause Menu A-button `cmp r0, #3 ; bne exit` (`0x020b4404`):
+    # 4. Locate Pause Menu A-button `cmp r0, #3 ; bne exit` (`0x020b4404` EUR / `0x020a2238` USA):
     #    cmp r0, #3 ; bne exit ; ldr r1, ... ; mov r3, #3
+    #    Since Quit is removed, index 3 is now 'Use Item', so we hook at +8 (when r0 == 3).
     quit_cmp_off = _find_unique(
         ov0_data,
         _pack_arm(0xE3500003, 0x1A0000A3, 0xE59F1328, 0xE3A03003),
         "pause menu Quit/UseItem selection branch",
     )
-    use_item_branch_off = quit_cmp_off + 4
-    pause_exit_off = use_item_branch_off + 8 + (0xA3 << 2)
-    # Decode play_sfx from `mov r0, #0xe9 ; mov r1, #0 ; bl play_sfx` just above quit_cmp_off:
+    use_item_branch_off = quit_cmp_off + 8
+    pause_exit_off = (quit_cmp_off + 4) + 8 + (0xA3 << 2)
+    # Decode play_sfx from `mov r0, #0xe9 ; mov r1, #0 ; bl play_sfx` just above quit_cmp_off,
+    # and extract the region-specific Continue close-menu instructions (`addeq r0, r5, ...` / `strbeq r1, [r0, ...]`)
+    # directly from sfx_anchor - 16 and sfx_anchor - 8:
     sfx_anchor = ov0_data.find(_pack_arm(0xE3A000E9, 0xE3A01000), quit_cmp_off - 0x80, quit_cmp_off)
     if sfx_anchor == -1:
         raise ValueError("Could not find play_sfx call in pause menu handler")
     play_sfx_target = _decode_arm_bl_target(ov0_data, sfx_anchor + 8)
+    (close_add_eq,) = struct.unpack_from("<I", ov0_data, sfx_anchor - 16)
+    (close_strb_eq,) = struct.unpack_from("<I", ov0_data, sfx_anchor - 8)
+    close_add_al = (close_add_eq & 0x0FFFFFFF) | 0xE0000000
+    close_strb_al = (close_strb_eq & 0x0FFFFFFF) | 0xE0000000
 
     # 5. Locate reserve item drop entry (`0x020d239c`) and touch-screen gate (`0x020d2310`):
     #    At 0x020d23b0: bl canUseReserveItem ; cmp r0, #0 ; beq +0x14 ; mov r0, r4 ; ldr r1, [r0] ; ldr r1, [r1, #0x100] ; blx r1
@@ -1124,16 +1152,14 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
     asm_a.w(0xE8BD80F0)  # pop {r4, r5, r6, r7, pc}
 
     asm_a.label("handle_use_item")
-    asm_a.w(0xE3500004)  # cmp r0, #4
-    asm_a.b(pause_exit_off, cond=0x1)  # bne pause_exit
     asm_a.w(0xE3A00000)  # mov r0, #0
     asm_a.bl(get_item_target)
     asm_a.w(0xE3500000)  # cmp r0, #0
     asm_a.b("no_item_buzz", cond=0x0)
     asm_a.w(0xE3A01001)  # mov r1, #1
     asm_a.str_label(1, "req_use_item")
-    asm_a.w(0xE2850A05)  # add r0, r5, #0x5000
-    asm_a.w(0xE5C01649)  # strb r1, [r0, #0x649] (close Pause Menu!)
+    asm_a.w(close_add_al)   # add r0, r5, #<region_hi> (extracted from Continue)
+    asm_a.w(close_strb_al)  # strb r1, [r0, #<region_lo>] (close Pause Menu!)
     asm_a.b(pause_exit_off)
 
     asm_a.label("no_item_buzz")
@@ -1262,9 +1288,10 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
     asm_b.w(0xE2800030)  # add r0, r0, #'0'
     asm_b.w(0xE0C400B2)  # strh r0, [r4], #2
 
-    # Advance past "\nStar Coin: " (+24 bytes) and count Star Coins 0..2:
+    # Advance past "\nStar Coin: " (+24 bytes) and write 1st/2nd/3rd Star Coins as ★ (0x2605) / ☆ (0x2606):
     asm_b.w(0xE2844018)  # add r4, r4, #24
-    asm_b.w(0xE3A05000)  # mov r5, #0
+    asm_b.w(0xE3A05C26)  # mov r5, #0x2600
+    asm_b.w(0xE3855006)  # orr r5, r5, #6 (r5 = 0x2606 '☆')
     asm_b.w(0xE3A06000)  # mov r6, #0
     asm_b.ldr_label(7, "lit_star_coin_mask")
     asm_b.w(0xE5D77000)  # ldrb r7, [r7]
@@ -1275,15 +1302,15 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
     asm_b.w(0xE1A00006)  # mov r0, r6
     asm_b.bl(get_star_coin_target)
     asm_b.w(0xE3500000)  # cmp r0, #0
-    asm_b.b("sc_next", cond=0x0)
+    asm_b.w(0x01A00005)  # moveq r0, r5 ('☆' uncollected)
+    asm_b.b("sc_store", cond=0x0)
     asm_b.label("sc_got")
-    asm_b.w(0xE2855001)  # add r5, r5, #1
-    asm_b.label("sc_next")
+    asm_b.w(0xE2450001)  # sub r0, r5, #1 (0x2605 '★' collected)
+    asm_b.label("sc_store")
+    asm_b.w(0xE0C400B4)  # strh r0, [r4], #4 (write star and skip separating space)
     asm_b.w(0xE2866001)  # add r6, r6, #1
     asm_b.w(0xE3560003)  # cmp r6, #3
     asm_b.b("sc_loop", cond=0xB)
-    asm_b.w(0xE2855030)  # add r5, r5, #'0'
-    asm_b.w(0xE1C450B0)  # strh r5, [r4]
 
     asm_b.label("fmt_done")
     asm_b.w(0xE8BD41F0)  # pop {r4, r5, r6, r7, r8, lr}
@@ -1309,7 +1336,7 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
         "<I",
         ov0_data,
         use_item_branch_off,
-        _encode_arm_b(use_item_branch_off, asm_a._labels["handle_use_item"], cond=0x1),
+        _encode_arm_b(use_item_branch_off, asm_a._labels["handle_use_item"]),
     )
     struct.pack_into(
         "<I",
@@ -1439,8 +1466,8 @@ class NewSuperMarioBrosPatch(GamePatch):
     """Single-screen conversion patch for New Super Mario Bros."""
 
     name = "New Super Mario Bros."
-    supported_game_codes = ("A2DE", "A2DP", "A2DJ", "A2DK")
-    status = "experimental (boot + title/file select + world map + stage pause menu)"
+    supported_game_codes = ("A2DE", "A2DP")
+    status = "playable (single-player Mario Game)"
 
     def apply(self, input_rom: Path, output_rom: Path) -> None:
         rom = ndspy.rom.NintendoDSRom.fromFile(str(input_rom))

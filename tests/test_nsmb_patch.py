@@ -96,8 +96,8 @@ def test_patch_world_map_select_screen_rewrites_sub_and_installs_hook() -> None:
         0xE5D00000, 0xE1A00100, 0xE19100B0, 0xE2100008, 0x0A000002, 0xEBFFFF18
     )
     # ov8 0x500: Bouncing ▼ indicator arrow draw
-    ov8[0x500:0x518] = _pack(
-        0xE59F03B0, 0xE5992880, 0xE5900020, 0xE2822D07, 0xE1A03001, 0xE0820180
+    ov8[0x500:0x51C] = _pack(
+        0xE59F03B0, 0xE5992880, 0xE5900020, 0xE2822D07, 0xE1A03001, 0xE0820180, 0xE3A02001
     )
     # ov8 0x580: World travel finish SFX
     ov8[0x580:0x594] = _pack(0xE59F3044, 0xE3A00030, 0xE3A01000, 0xE5832000, 0xEBFCBD28)
@@ -124,20 +124,23 @@ def test_patch_world_map_select_screen_rewrites_sub_and_installs_hook() -> None:
     assert (travel_word & 0xFF000000) == 0xEB000000
 
 
-def test_patch_pause_menu_bmg_appends_use_item_and_hud_line() -> None:
+def test_patch_pause_menu_bmg_replaces_quit_with_use_item_and_hud() -> None:
     import ndspy.bmg
 
     bmg = ndspy.bmg.BMG()
     bmg.encoding = "utf-16"
     for i in range(12):
-        bmg.messages.append(ndspy.bmg.Message(b"\x00\x00\x00\x00", [f"msg{i}"]))
+        bmg.messages.append(
+            ndspy.bmg.Message(b"\x00\x00\x00\x00", ["Continue\nReturn to map\nOptions\nQuit"])
+        )
     raw = bmg.save()
 
     patched = ndspy.bmg.BMG(patch_pause_menu_bmg(raw))
     for mid in (10, 11):
         text = "".join(p for p in patched.messages[mid].stringParts if isinstance(p, str))
-        assert "Use Item:             " in text
-        assert "Score: 00000000\nMario x 00\nStar Coin: 0 / 3" in text
+        assert "Quit" not in text
+        assert "Options\nUse Item:             " in text
+        assert "Score: 00000000\nMario x 00\nStar Coin: ☆ ☆ ☆" in text
 
 
 def test_patch_menu_window_8_lines_retiles_canvas_and_caps_cursor_loop() -> None:

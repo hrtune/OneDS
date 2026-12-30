@@ -55,7 +55,7 @@ def test_read_header_rejects_truncated_file(tmp_path: Path) -> None:
         read_header(bad_file)
 
 
-@pytest.mark.parametrize("code", ["A2DE", "A2DP", "A2DJ", "A2DK"])
+@pytest.mark.parametrize("code", ["A2DE", "A2DP"])
 def test_nsmb_patch_registered(code: str) -> None:
     patch = get_patch_for_game(code)
     assert patch is not None
