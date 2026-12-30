@@ -1,5 +1,7 @@
 # OneDS
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/hrtune)
+
 OneDS is a Python modding tool that modifies Nintendo DS (`.nds`) games into single-screen versions that only use the top screen.
 
 ## Scope
@@ -11,6 +13,8 @@ OneDS specifically targets Nintendo DS games that **do not rely on the touch scr
 | Game | Game Codes | Status | Guide |
 | :--- | :--- | :--- | :--- |
 | **New Super Mario Bros.** | `A2DE` (USA), `A2DP` (EUR) | Playable (single-player Mario Game) | [Guide](docs/games/new-super-mario-bros.md) |
+
+![New Super Mario Bros. OneDS Pause Menu](ScreenShots/new-super-mario-bros-menu.png)
 
 ## Tech Stack
 
@@ -85,6 +89,12 @@ pytest
 
 - `.nds` files are excluded from version control via [`.gitignore`](.gitignore).
 - This project does not include or distribute any copyrighted game ROMs. You must provide your own legally dumped `.nds` files.
+
+## Support
+
+OneDS is completely free and open-source. If you enjoy using it and want to support ongoing development and support for more games, you can leave a voluntary tip on Ko-fi:
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/hrtune)
 
 ## License
 
