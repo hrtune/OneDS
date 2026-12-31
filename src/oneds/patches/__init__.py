@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from oneds.patches.base import GamePatch
 from oneds.patches.nsmb import NewSuperMarioBrosPatch
+from oneds.patches.tomb_raider_underworld import TombRaiderUnderworldPatch
 
-ALL_PATCHES: tuple[GamePatch, ...] = (NewSuperMarioBrosPatch(),)
+ALL_PATCHES: tuple[GamePatch, ...] = (
+    NewSuperMarioBrosPatch(),
+    TombRaiderUnderworldPatch(),
+)
 
 
 def get_patch_for_game(game_code: str) -> GamePatch | None:
