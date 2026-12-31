@@ -45,14 +45,6 @@ Single-screen (top-screen-only, touchless) conversion guide for **Tomb Raider: U
 - **Victory Animations**: Solving a puzzle automatically switches back to the 3D scene on the top screen so the completion animation is visible.
 - **Updated In-Game Tutorials**: English tutorial text (`loc/en.lang`) is updated for dust-blowing (mentioning **Hold A**) and the Shiva puzzle (introducing **Hold X** to peek and **Select** to skip).
 
-## Patching
-
-```bash
-python oneds.py patch "Tomb Raider - Underworld (USA) (En,Fr,Es).nds"
-```
-
-Outputs `Tomb Raider - Underworld (USA) (En,Fr,Es) (OneDS).nds` by default (use `-o <path>` to override).
-
 ## Scope & Limitations
 
 - **USA ROM only**: Supports `YX8E` (USA, Rev 0) only. European (`YX8P`) and other regional builds are not currently supported.
