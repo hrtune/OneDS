@@ -30,6 +30,7 @@ import struct
 
 import ndspy.bmg
 import ndspy.code
+import ndspy.lz10
 import ndspy.rom
 
 from oneds.patches.base import GamePatch
@@ -351,11 +352,12 @@ def patch_omit_title_menu(ov9_data: bytearray) -> dict[str, int]:
 
 def patch_world_map_select_screen(
     ov8_data: bytearray,
-    ov0_data: bytearray,
+    arm9_sec0: bytearray,
     ov8_ram_base: int = 0x020DE360,
-    ov0_ram_base: int = 0x020AAF80,
+    arm9_ram_base: int = 0x02000000,
+    cave_off: int = 0x2200,
 ) -> dict[str, int]:
-    """Patch ARM9 Overlay 8 (+ cave in resident Overlay 0) for touchless World Select.
+    """Patch ARM9 Overlay 8 (+ resident ARM9 cave) for touchless World Select.
 
     - Hides the bottom-screen World Screen on Stage Select and disables touch.
     - Pressing Select toggles the World Screen onto the top screen with the native
@@ -430,15 +432,11 @@ def patch_world_map_select_screen(
     )
     travel_sfx_off = travel_pat_off + 12
 
-    # Claim dead bottom-screen Stage HUD Mario-progress-bar OAM draw function in ov9_000 (556B):
-    cave_fn_off = _find_unique(
-        ov0_data,
-        _pack_arm(0xE92D4070, 0xE24DD020, 0xE59F11F8, 0xE1A06000, 0xE5912000, 0xE3E05000),
-        "bottom-screen progress bar OAM draw cave in ov9_000",
-    )
-    struct.pack_into("<I", ov0_data, cave_fn_off, 0xE12FFF1E)  # bx lr
-    cave_off = cave_fn_off + 4
-    cave_ram = ov0_ram_base + cave_off
+    # Use resident ARM9 linker-padding cave (0x02002200, 560 bytes) so all bottom-screen
+    # Stage HUD OAM draw routines in ov9_000 remain intact for Hold-X peeking:
+    if arm9_sec0[cave_off : cave_off + 560] != b"\x00" * 560:
+        raise ValueError(f"Expected unused zero cave in ARM9 at {cave_off:#x}")
+    cave_ram = arm9_ram_base + cave_off
 
     early_return_ram = ov8_ram_base + early_return_off
     continue_stage_ram = ov8_ram_base + continue_stage_off
@@ -641,8 +639,8 @@ def patch_world_map_select_screen(
     asm.label("lit_anim_obj")
     asm.w(travel_anim_obj_addr)
 
-    blob = asm.finish(max_bytes=552)
-    ov0_data[cave_off : cave_off + len(blob)] = blob
+    blob = asm.finish(max_bytes=560)
+    arm9_sec0[cave_off : cave_off + len(blob)] = blob
 
     # Install the 3 hooks in ov9_008:
     struct.pack_into(
@@ -816,6 +814,175 @@ def patch_world_select_banner(bncd_bytes: bytes, bncl_bytes: bytes) -> tuple[byt
     return bytes(bncd), bytes(bncl)
 
 
+_PRESS_R_GLYPHS: dict[str, list[str]] = {
+    "P": [
+        "####### ",
+        "########",
+        "###  ###",
+        "###  ###",
+        "########",
+        "####### ",
+        "###     ",
+        "###     ",
+        "###     ",
+        "###     ",
+    ],
+    "r": [
+        "      ",
+        "      ",
+        "      ",
+        "## ###",
+        "######",
+        "###   ",
+        "###   ",
+        "###   ",
+        "###   ",
+        "###   ",
+    ],
+    "e": [
+        "       ",
+        "       ",
+        "       ",
+        " ##### ",
+        "#######",
+        "### ###",
+        "#######",
+        "###    ",
+        "#######",
+        " ##### ",
+    ],
+    "s": [
+        "       ",
+        "       ",
+        "       ",
+        " ######",
+        "#######",
+        "###    ",
+        " ######",
+        "    ###",
+        "#######",
+        "###### ",
+    ],
+    " ": [
+        "    ",
+        "    ",
+        "    ",
+        "    ",
+        "    ",
+        "    ",
+        "    ",
+        "    ",
+        "    ",
+        "    ",
+    ],
+    "R": [
+        "####### ",
+        "########",
+        "###  ###",
+        "###  ###",
+        "########",
+        "####### ",
+        "### ### ",
+        "###  ###",
+        "###  ###",
+        "###  ###",
+    ],
+    "!": [
+        "####",
+        "####",
+        "####",
+        "####",
+        "####",
+        "####",
+        "    ",
+        "    ",
+        "####",
+        "####",
+    ],
+}
+
+
+def patch_press_r_bubble(ncg_bytes: bytes) -> bytes:
+    """Replace 'Touch!' with 'Press R!' in UI_O_1P_game_in_d_ncg.bin (tiles 416..435, 80x16 4bpp).
+
+    Preserves the exact speech-bubble border and pointer opening while rendering 'Press R!'
+    in the matching 3-tone vertical gradient (colors 6/5/4) with 1px bottom-right drop shadow (3).
+    """
+    was_compressed = len(ncg_bytes) > 0 and ncg_bytes[0] == 0x10
+    dec = bytearray(ndspy.lz10.decompress(ncg_bytes) if was_compressed else ncg_bytes)
+    if len(dec) < (436 * 32):
+        raise ValueError(f"Unexpected UI_O_1P_game_in_d_ncg.bin size: {len(dec)}")
+
+    # Unpack the 3 contiguous OAM sprites (32x16 @ 416, 32x16 @ 424, 16x16 @ 432) -> 80x16 canvas
+    def _unpack_block(tile_start: int, tw: int, th: int) -> list[list[int]]:
+        grid = [[0] * (tw * 8) for _ in range(th * 8)]
+        for ty in range(th):
+            for tx in range(tw):
+                toff = (tile_start + ty * tw + tx) * 32
+                for py in range(8):
+                    for px in range(0, 8, 2):
+                        b = dec[toff + py * 4 + px // 2]
+                        grid[ty * 8 + py][tx * 8 + px] = b & 0xF
+                        grid[ty * 8 + py][tx * 8 + px + 1] = (b >> 4) & 0xF
+        return grid
+
+    g1 = _unpack_block(416, 4, 2)
+    g2 = _unpack_block(424, 4, 2)
+    g3 = _unpack_block(432, 2, 2)
+    canvas = [g1[y] + g2[y] + g3[y] for y in range(16)]
+
+    # Clear interior text area (y=3..13, x=4..75) back to bubble background color 2:
+    for y in range(3, 14):
+        for x in range(4, 76):
+            if canvas[y][x] in (3, 4, 5, 6):
+                canvas[y][x] = 2
+
+    # Render 'Press R!' mask centered in x=5..74 (70px wide), y=3..12 (10px tall):
+    text = "Press R!"
+    gaps = [1 if (text[i] == " " or text[i + 1] == " ") else 2 for i in range(len(text) - 1)]
+    total_w = sum(len(_PRESS_R_GLYPHS[ch][0]) for ch in text) + sum(gaps)
+    start_x = 5 + (70 - total_w) // 2
+
+    mask = [[False] * 80 for _ in range(16)]
+    cx = start_x
+    for idx, ch in enumerate(text):
+        glyph = _PRESS_R_GLYPHS[ch]
+        for ry, row in enumerate(glyph):
+            for rx, px_ch in enumerate(row):
+                if px_ch == "#":
+                    mask[3 + ry][cx + rx] = True
+        cx += len(glyph[0]) + (gaps[idx] if idx < len(gaps) else 0)
+
+    # Apply 1px bottom-right drop shadow (color 3) and 3-tone vertical gradient (6 / 5 / 4):
+    for y in range(3, 14):
+        for x in range(4, 76):
+            if mask[y][x]:
+                if y <= 7:
+                    canvas[y][x] = 6
+                elif y <= 10:
+                    canvas[y][x] = 5
+                else:
+                    canvas[y][x] = 4
+            elif mask[y - 1][x - 1]:
+                canvas[y][x] = 3
+
+    def _pack_block(tile_start: int, tw: int, th: int, x_off: int) -> None:
+        for ty in range(th):
+            for tx in range(tw):
+                toff = (tile_start + ty * tw + tx) * 32
+                for py in range(8):
+                    for px in range(0, 8, 2):
+                        lo = canvas[ty * 8 + py][x_off + tx * 8 + px] & 0xF
+                        hi = canvas[ty * 8 + py][x_off + tx * 8 + px + 1] & 0xF
+                        dec[toff + py * 4 + px // 2] = lo | (hi << 4)
+
+    _pack_block(416, 4, 2, 0)
+    _pack_block(424, 4, 2, 32)
+    _pack_block(432, 2, 2, 64)
+
+    return ndspy.lz10.compress(bytes(dec)) if was_compressed else bytes(dec)
+
+
 def patch_pause_menu_bmg(bmg_bytes: bytes) -> bytes:
     """Remove 'Quit' and append 'Use Item' + Score/Mario/Star Coin info to Pause Menu BMG."""
     bmg = ndspy.bmg.BMG(bmg_bytes)
@@ -977,16 +1144,49 @@ def patch_menu_window_8_lines(arm9_sec0: bytearray) -> dict[str, int]:
     return offsets
 
 
-def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) -> dict[str, int]:
-    """Patch ARM9 Overlay 0 to hide the stage bottom screen and integrate HUD + Use Item into Pause Menu.
+def patch_mask_x_button(arm9_sec0: bytearray, arm9_sec3: bytearray) -> dict[str, int]:
+    """Mask out X (0x0400) from NSMB's PAD_Read key masks (`0x00002fff` -> `0x00002bff`).
 
-    1. Hides bottom-screen stage HUD (`REG_DISPCNT_SUB` `0x1f00` / `0x1c00` -> NOP).
-    2. Extends Pause Menu cursor max index from 3 -> 4 (`Use Item: <Item>`),
-       keeping line 5 (`Score:... M:.. SC:./3`) non-selectable.
+    In NSMB, X is a duplicate of Y (Run / Fireball). Masking X from both ARM9 PAD_Read
+    pools (`sections[0]` and `sections[3]`) prevents holding X to peek at the bottom-screen
+    Stage HUD from accidentally throwing fireballs or dashing; Y handles Run / Fireball.
+    """
+    pad0_pat = _find_unique(
+        arm9_sec0,
+        _pack_arm(0x04000130, 0x027FFFA8, 0x00002FFF),
+        "NSMB ARM9 sec0 PAD_Read key mask",
+    )
+    pad3_pat = _find_unique(
+        arm9_sec3,
+        _pack_arm(0x027FFFA8, 0x04000130, 0x00002FFF),
+        "NSMB ARM9 sec3 PAD_Read key mask",
+    )
+    mask0_off = pad0_pat + 8
+    mask3_off = pad3_pat + 8
+    struct.pack_into("<I", arm9_sec0, mask0_off, 0x00002BFF)
+    struct.pack_into("<I", arm9_sec3, mask3_off, 0x00002BFF)
+    return {"pad_read_x_mask_sec0": mask0_off, "pad_read_x_mask_sec3": mask3_off}
+
+
+def patch_stage_pause_menu(
+    ov0_data: bytearray,
+    arm9_sec0: bytearray,
+    ov0_ram_base: int = 0x020AAF80,
+    arm9_ram_base: int = 0x02000000,
+    cave_a_off: int = 0x2440,
+    cave_b_off: int = 0x2640,
+) -> dict[str, int]:
+    """Patch ARM9 Overlay 0 (+ resident ARM9 caves) for Stage HUD Hold-X peek & Pause Menu integration.
+
+    1. Hides bottom-screen stage HUD by default (`REG_DISPCNT_SUB` `0x1f00` / `0x1c00` -> NOP)
+       while keeping all bottom-screen Stage HUD OAM draw routines intact.
+    2. Adds Hold-X in-stage peeking: holding X swaps the full bottom-screen Stage HUD
+       (progress bar, reserve item, score, lives, Star Coins) onto the top screen and blanks
+       the bottom screen; releasing X or pausing immediately restores gameplay on top.
     3. Hooks Pause Menu open (`bl PauseMenu_OpenWindow`) to dynamically format
        the live Item name, Score, Mario count, and Star Coins into the in-memory
        `game.bmg` message 10/11 buffer before rendering.
-    4. Hooks Pause Menu A-button selection for index 4 (`Use Item`) to close the
+    4. Hooks Pause Menu A-button selection for index 3 (`Use Item`) to close the
        Pause Menu and set `request_use_item = 1` (or play buzz SFX `0xee` if None).
     5. Hooks the reserve-item drop trigger (`bl check_item_tap`) so
        `request_use_item = 1` triggers the exact native reserve item drop on the
@@ -1061,6 +1261,30 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
         "reserve item tap check",
     )
     can_use_item_off = _decode_arm_bl_target(ov0_data, tap_pat_off - 4)
+    # Allow reserve item to stay full-color and usable while Hold-X peeks (REG_POWCNT1 bit 15 == 0):
+    # Inside canUseReserveItem, NSMB checks `REG_POWCNT1 & 0x8000` and returns 0 (graying out the
+    # item icon and blocking drops) whenever screens are swapped. NOP that `beq return_0`:
+    powcnt_chk = _pack_arm(0xE1D000B0, 0xE2000902, 0xE1B007C0)
+    powcnt_rel = ov0_data.find(powcnt_chk, can_use_item_off, can_use_item_off + 0x60)
+    if powcnt_rel == -1:
+        raise ValueError("Could not find REG_POWCNT1 check inside canUseReserveItem")
+    struct.pack_into("<I", ov0_data, powcnt_rel + 12, 0xE1A00000)  # nop `beq return_0`
+    offsets["allow_item_while_peeking"] = powcnt_rel + 12
+
+    # Also force the Sub OBJ item palette loader (`0x020be0bc`) to always load the full-color
+    # palette instead of the grayscale palette when REG_POWCNT1 bit 15 == 0 (Hold-X peek):
+    pal_chk = _pack_arm(0xE1D000B0, 0xE2000902, 0xE1B007C0, 0x1A00000C)
+    pal_off = _find_unique(ov0_data, pal_chk, "StageHUD reserve item grayscale palette check")
+    struct.pack_into("<I", ov0_data, pal_off + 12, 0xEA00000C)  # bne -> b (always color!)
+    offsets["keep_item_color_while_peeking"] = pal_off + 12
+    # Always show the "Press R!" bubble above the reserve item icon whenever a usable item is held
+    # (originally gated by a blink timer `beq` and a first-3-uses counter `bgt` in ov9_000):
+    bubble_chk = _pack_arm(0xE3500000, 0x0A000023, 0xE59F0200, 0xE7900001, 0xE3500003, 0xCA00001F)
+    bubble_off = _find_unique(ov0_data, bubble_chk, "StageHUD Press R! bubble display gate")
+    struct.pack_into("<I", ov0_data, bubble_off + 4, 0xE1A00000)   # nop `beq skip`
+    struct.pack_into("<I", ov0_data, bubble_off + 20, 0xE1A00000)  # nop `bgt skip`
+    offsets["always_show_press_r_bubble"] = bubble_off
+
     pause_menu_open_addr = _decode_arm_pc_ldr_value(ov0_data, can_use_item_off + 0x5C)
     pause_flag_addr = _decode_arm_pc_ldr_value(ov0_data, can_use_item_off + 0x78)
     drop_entry_off = tap_pat_off - 0x18  # 0x020d239c: mov r0, r6 ; bl getPlayer ; ... ; bl canUseReserveItem
@@ -1107,31 +1331,90 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
     get_star_coin_target = _decode_arm_bl_target(ov0_data, sc_anchor + 20)
     star_coin_mask_addr = _decode_arm_pc_ldr_value(ov0_data, sc_anchor - 20)
 
-    # 7. Claim two dead-code caves (bottom-screen HUD OAM draw routines):
-    #    - Cave A (0x020d0914..0x020d0a44, 300 bytes): Star Coin bottom-screen draw
-    #    - Cave B (0x020d0d40..0x020d0efc, 440 bytes): Score/Lives bottom-screen draw
-    cave_a_fn_off = _find_unique(
-        ov0_data,
-        _pack_arm(0xE92D4FF0, 0xE24DD01C, 0xE59F1124, 0xE1A0A000, 0xE5910000, 0xE2100020),
-        "bottom-screen Star Coin OAM draw cave",
-    )
-    struct.pack_into("<I", ov0_data, cave_a_fn_off, 0xE12FFF1E)  # bx lr
-    cave_a_off = cave_a_fn_off + 4  # 300 bytes available
+    # 7. Use resident ARM9 linker-padding caves (`0x02002440` 512B + `0x02002640` 512B)
+    #    so all original bottom-screen Stage HUD OAM draw routines in ov9_000 stay intact
+    #    for Hold-X bottom-screen peeking:
+    if arm9_sec0[cave_a_off : cave_a_off + 512] != b"\x00" * 512:
+        raise ValueError(f"Expected unused zero cave A in ARM9 at {cave_a_off:#x}")
+    if arm9_sec0[cave_b_off : cave_b_off + 512] != b"\x00" * 512:
+        raise ValueError(f"Expected unused zero cave B in ARM9 at {cave_b_off:#x}")
+    cave_a_ram = arm9_ram_base + cave_a_off
+    cave_b_ram = arm9_ram_base + cave_b_off
 
-    cave_b_fn_off = _find_unique(
-        ov0_data,
-        _pack_arm(0xE92D4000, 0xE24DD01C, 0xE59F01B0, 0xE5900000, 0xE3500015, 0x1A000034),
-        "bottom-screen HUD OAM draw cave",
-    )
-    struct.pack_into("<I", ov0_data, cave_b_fn_off, 0xE12FFF1E)  # bx lr
-    cave_b_off = cave_b_fn_off + 4  # 440 bytes available
-
-    # 8a. Assemble Cave A: check_request_use_item + handle_use_item + item_names (~200 bytes <= 300)
-    asm_a = _ArmBuilder(cave_a_off)
+    # 8a. Assemble Cave A: Hold-X peek + check_request_use_item + handle_use_item + item_names (<= 512B)
+    asm_a = _ArmBuilder(cave_a_ram)
 
     asm_a.label("check_request_use_item")
     asm_a.w(0xE3560000)  # cmp r6, #0 (player 0 only)
     asm_a.b("use_item_ret_early", cond=0x1)
+
+    # --- Hold X to peek at bottom-screen Stage HUD on TOP screen ---
+    asm_a.ldr_label(1, "lit_pause_flag")
+    asm_a.w(0xE5911000)  # ldr r1, [r1]
+    asm_a.w(0xE3110001)  # tst r1, #1 (game paused?)
+    asm_a.b("peek_off_check", cond=0x1)
+    asm_a.ldr_label(1, "lit_pause_open")
+    asm_a.w(0xE5D11000)  # ldrb r1, [r1]
+    asm_a.w(0xE3510000)  # cmp r1, #0 (pause menu open?)
+    asm_a.b("peek_off_check", cond=0x1)
+    # Not paused: check X button (bit 10 = 0x400 active-low in HW_BUTTON_XY_BUF @ 0x027FFFA8)
+    asm_a.ldr_label(1, "lit_xy_buf")
+    asm_a.w(0xE1D110B0)  # ldrh r1, [r1]
+    asm_a.w(0xE3110B01)  # tst r1, #0x400 (Z=1 iff X is held)
+    asm_a.b("peek_off_check", cond=0x1)
+    # X held -> enter peek mode if not already active:
+    asm_a.ldr_label(0, "peek_active")
+    asm_a.w(0xE3500000)  # cmp r0, #0
+    asm_a.b("check_peek_r", cond=0x1)
+    asm_a.w(0xE3A00001)  # mov r0, #1
+    asm_a.str_label(0, "peek_active")
+    asm_a.w(0xE3A00301)  # mov r0, #0x04000000
+    asm_a.w(0xE5902000)  # ldr r2, [r0] (REG_DISPCNT_MAIN)
+    asm_a.str_label(2, "saved_stage_dispcnt")
+    asm_a.w(0xE3C22C1F)  # bic r2, r2, #0x1f00 (blank Engine A on BOTTOM)
+    asm_a.w(0xE5802000)  # str r2, [r0]
+    asm_a.w(0xE2801A01)  # add r1, r0, #0x1000
+    asm_a.w(0xE5912000)  # ldr r2, [r1] (REG_DISPCNT_SUB)
+    asm_a.w(0xE3C22C1F)  # bic r2, r2, #0x1f00 (ensure BG0 stays off — no green stripes!)
+    asm_a.w(0xE3822C1E)  # orr r2, r2, #0x1e00 (enable BG1 progress bar + BG2 + BG3 + OBJ!)
+    asm_a.w(0xE5812000)  # str r2, [r1]
+    asm_a.w(0xE2801C03)  # add r1, r0, #0x300
+    asm_a.w(0xE1D120B4)  # ldrh r2, [r1, #4] (REG_POWCNT1)
+    asm_a.w(0xE3C22902)  # bic r2, r2, #0x8000 (Engine B on TOP)
+    asm_a.w(0xE1C120B4)  # strh r2, [r1, #4]
+
+    # While holding X (peeking), pressing R (`REG_KEYINPUT @ 0x04000130`, active-low bit 8)
+    # immediately uses the reserve item:
+    asm_a.label("check_peek_r")
+    asm_a.w(0xE3A00301)  # mov r0, #0x04000000
+    asm_a.w(0xE2800E13)  # add r0, r0, #0x130 (REG_KEYINPUT)
+    asm_a.w(0xE1D010B0)  # ldrh r1, [r0]
+    asm_a.w(0xE3110C01)  # tst r1, #0x100 (R button: Z=1 iff pressed)
+    asm_a.w(0x03A00001)  # moveq r0, #1
+    asm_a.str_label(0, "req_use_item", cond=0x0)  # streq r0, req_use_item
+    asm_a.b("check_use_item_req")
+
+    asm_a.label("peek_off_check")
+    asm_a.ldr_label(0, "peek_active")
+    asm_a.w(0xE3500000)  # cmp r0, #0
+    asm_a.b("check_use_item_req", cond=0x0)
+    asm_a.w(0xE3A00000)  # mov r0, #0
+    asm_a.str_label(0, "peek_active")
+    asm_a.w(0xE3A00301)  # mov r0, #0x04000000
+    asm_a.w(0xE2801C03)  # add r1, r0, #0x300
+    asm_a.w(0xE1D120B4)  # ldrh r2, [r1, #4] (REG_POWCNT1)
+    asm_a.w(0xE3822902)  # orr r2, r2, #0x8000 (Engine A back on TOP)
+    asm_a.w(0xE1C120B4)  # strh r2, [r1, #4]
+    asm_a.w(0xE2801A01)  # add r1, r0, #0x1000
+    asm_a.w(0xE5912000)  # ldr r2, [r1] (REG_DISPCNT_SUB)
+    asm_a.w(0xE3C22C1F)  # bic r2, r2, #0x1f00 (blank Engine B on BOTTOM)
+    asm_a.w(0xE5812000)  # str r2, [r1]
+    asm_a.w(0xE5902000)  # ldr r2, [r0] (REG_DISPCNT_MAIN)
+    asm_a.w(0xE3120C1F)  # tst r2, #0x1f00 (only restore if still blanked by us)
+    asm_a.ldr_label(2, "saved_stage_dispcnt", cond=0x0)
+    asm_a.w(0x05802000)  # streq r2, [r0]
+
+    asm_a.label("check_use_item_req")
     asm_a.ldr_label(0, "req_use_item")
     asm_a.w(0xE3500000)  # cmp r0, #0
     asm_a.b("use_item_ret_early", cond=0x0)
@@ -1145,7 +1428,7 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
     asm_a.b("use_item_ret_early", cond=0x1)
     asm_a.w(0xE3A01000)  # mov r1, #0
     asm_a.str_label(1, "req_use_item")
-    asm_a.b(drop_entry_off)  # jump to native 0x020d239c (r5 points to 0 byte)
+    asm_a.b(ov0_ram_base + drop_entry_off)  # jump to native drop entry (r5 points to 0 byte)
 
     asm_a.label("use_item_ret_early")
     asm_a.w(0xE28DD014)  # add sp, sp, #0x14
@@ -1153,36 +1436,42 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
 
     asm_a.label("handle_use_item")
     asm_a.w(0xE3A00000)  # mov r0, #0
-    asm_a.bl(get_item_target)
+    asm_a.bl(ov0_ram_base + get_item_target)
     asm_a.w(0xE3500000)  # cmp r0, #0
     asm_a.b("no_item_buzz", cond=0x0)
     asm_a.w(0xE3A01001)  # mov r1, #1
     asm_a.str_label(1, "req_use_item")
     asm_a.w(close_add_al)   # add r0, r5, #<region_hi> (extracted from Continue)
     asm_a.w(close_strb_al)  # strb r1, [r0, #<region_lo>] (close Pause Menu!)
-    asm_a.b(pause_exit_off)
+    asm_a.b(ov0_ram_base + pause_exit_off)
 
     asm_a.label("no_item_buzz")
     asm_a.w(0xE3A000EE)  # mov r0, #0xee (error buzz SFX)
     asm_a.w(0xE3A01000)  # mov r1, #0
-    asm_a.bl(play_sfx_target)
-    asm_a.b(pause_exit_off)
+    asm_a.bl(ov0_ram_base + play_sfx_target)
+    asm_a.b(ov0_ram_base + pause_exit_off)
 
     asm_a.label("req_use_item")
+    asm_a.w(0x00000000)
+    asm_a.label("peek_active")
+    asm_a.w(0x00000000)
+    asm_a.label("saved_stage_dispcnt")
     asm_a.w(0x00000000)
     asm_a.label("lit_pause_flag")
     asm_a.w(pause_flag_addr)
     asm_a.label("lit_pause_open")
     asm_a.w(pause_menu_open_addr)
+    asm_a.label("lit_xy_buf")
+    asm_a.w(0x027FFFA8)
     asm_a.label("item_names")
     asm_a.raw_bytes(_ITEM_NAMES_12)
 
-    blob_a = asm_a.finish(max_bytes=300)
-    ov0_data[cave_a_off : cave_a_off + len(blob_a)] = blob_a
-    item_names_ram_addr = ov0_ram_base + asm_a._labels["item_names"]
+    blob_a = asm_a.finish(max_bytes=512)
+    arm9_sec0[cave_a_off : cave_a_off + len(blob_a)] = blob_a
+    item_names_ram_addr = asm_a._labels["item_names"]
 
-    # 8b. Assemble Cave B: format_pause_menu_bmg (~400 bytes <= 440)
-    asm_b = _ArmBuilder(cave_b_off)
+    # 8b. Assemble Cave B: format_pause_menu_bmg (~400 bytes <= 512)
+    asm_b = _ArmBuilder(cave_b_ram)
 
     asm_b.label("format_pause_menu_bmg")
     asm_b.w(0xE92D41F0)  # push {r4, r5, r6, r7, r8, lr}
@@ -1224,7 +1513,7 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
     asm_b.label("found_use")
     asm_b.w(0xE2844014)  # add r4, r4, #20
     asm_b.w(0xE3A00000)  # mov r0, #0
-    asm_b.bl(get_item_target)
+    asm_b.bl(ov0_ram_base + get_item_target)
     asm_b.w(0xE3500006)  # cmp r0, #6 (valid range 0..5)
     asm_b.w(0x23A00000)  # movhs r0, #0
     asm_b.w(0xE3A0100C)  # mov r1, #12
@@ -1260,9 +1549,9 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
     asm_b.label("found_score")
     asm_b.w(0xE284400E)  # add r4, r4, #14
     asm_b.w(0xE3A00000)  # mov r0, #0
-    asm_b.bl(get_score_target)
+    asm_b.bl(ov0_ram_base + get_score_target)
     asm_b.w(0xE1A01000)  # mov r1, r0
-    asm_b.bl(to_bcd_target)
+    asm_b.bl(ov0_ram_base + to_bcd_target)
     asm_b.w(0xE1A05000)  # mov r5, r0
     asm_b.w(0xE3A0601C)  # mov r6, #28
     asm_b.label("score_digit_loop")
@@ -1276,9 +1565,9 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
     # Advance past "\nMario x " (+18 bytes) and write 2 Lives digits (space instead of leading 0):
     asm_b.w(0xE2844012)  # add r4, r4, #18
     asm_b.w(0xE3A00000)  # mov r0, #0
-    asm_b.bl(get_lives_target)
+    asm_b.bl(ov0_ram_base + get_lives_target)
     asm_b.w(0xE1A01000)  # mov r1, r0
-    asm_b.bl(to_bcd_target)
+    asm_b.bl(ov0_ram_base + to_bcd_target)
     asm_b.w(0xE1A01220)  # lsr r1, r0, #4
     asm_b.w(0xE211100F)  # ands r1, r1, #0xf
     asm_b.w(0x03A01020)  # moveq r1, #' ' (space instead of leading zero)
@@ -1300,7 +1589,7 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
     asm_b.w(0xE1170610)  # tst r7, r0, lsl r6
     asm_b.b("sc_got", cond=0x1)
     asm_b.w(0xE1A00006)  # mov r0, r6
-    asm_b.bl(get_star_coin_target)
+    asm_b.bl(ov0_ram_base + get_star_coin_target)
     asm_b.w(0xE3500000)  # cmp r0, #0
     asm_b.w(0x01A00005)  # moveq r0, r5 ('☆' uncollected)
     asm_b.b("sc_store", cond=0x0)
@@ -1314,7 +1603,7 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
 
     asm_b.label("fmt_done")
     asm_b.w(0xE8BD41F0)  # pop {r4, r5, r6, r7, r8, lr}
-    asm_b.b(pause_open_target)
+    asm_b.b(ov0_ram_base + pause_open_target)
 
     asm_b.label("lit_bmg_ptr")
     asm_b.w(bmg_ptr_addr)
@@ -1325,24 +1614,27 @@ def patch_stage_pause_menu(ov0_data: bytearray, ov0_ram_base: int = 0x020AAF80) 
     asm_b.label("lit_item_names")
     asm_b.w(item_names_ram_addr)
 
-    blob_b = asm_b.finish(max_bytes=440)
-    ov0_data[cave_b_off : cave_b_off + len(blob_b)] = blob_b
+    blob_b = asm_b.finish(max_bytes=512)
+    arm9_sec0[cave_b_off : cave_b_off + len(blob_b)] = blob_b
 
-    # Install the 3 hook branches:
+    # Install the 3 hook branches in ov0:
     struct.pack_into(
-        "<I", ov0_data, touch_gate_off, _encode_arm_b(touch_gate_off, asm_a._labels["check_request_use_item"])
+        "<I",
+        ov0_data,
+        touch_gate_off,
+        _encode_arm_b(ov0_ram_base + touch_gate_off, asm_a._labels["check_request_use_item"]),
     )
     struct.pack_into(
         "<I",
         ov0_data,
         use_item_branch_off,
-        _encode_arm_b(use_item_branch_off, asm_a._labels["handle_use_item"]),
+        _encode_arm_b(ov0_ram_base + use_item_branch_off, asm_a._labels["handle_use_item"]),
     )
     struct.pack_into(
         "<I",
         ov0_data,
         pause_open_bl_off,
-        _encode_arm_bl(pause_open_bl_off, asm_b._labels["format_pause_menu_bmg"]),
+        _encode_arm_bl(ov0_ram_base + pause_open_bl_off, asm_b._labels["format_pause_menu_bmg"]),
     )
 
     offsets["stage_pause_cave_a"] = cave_a_off
@@ -1473,13 +1765,24 @@ class NewSuperMarioBrosPatch(GamePatch):
         rom = ndspy.rom.NintendoDSRom.fromFile(str(input_rom))
         overlays = rom.loadArm9Overlays()
 
+        arm9 = rom.loadArm9()
+        arm9_sec0 = bytearray(arm9.sections[0].data)
+        arm9_sec3 = bytearray(arm9.sections[3].data)
+        arm9_ram_base = arm9.sections[0].ramAddress
+
         ov0 = overlays[STAGE_HUD_OVERLAY_ID]
         ov8 = overlays[WORLD_MAP_OVERLAY_ID]
         ov0_buf = bytearray(ov0.data)
         ov8_buf = bytearray(ov8.data)
 
-        patch_stage_pause_menu(ov0_buf, ov0.ramAddress)
-        patch_world_map_select_screen(ov8_buf, ov0_buf, ov8.ramAddress, ov0.ramAddress)
+        patch_stage_pause_menu(ov0_buf, arm9_sec0, ov0.ramAddress, arm9_ram_base)
+        patch_world_map_select_screen(ov8_buf, arm9_sec0, ov8.ramAddress, arm9_ram_base)
+        patch_menu_window_8_lines(arm9_sec0)
+        patch_mask_x_button(arm9_sec0, arm9_sec3)
+
+        arm9.sections[0].data = arm9_sec0
+        arm9.sections[3].data = arm9_sec3
+        rom.arm9 = arm9.save(compress=True)
 
         ov0.data = ov0_buf
         rom.files[ov0.fileID] = ov0.save(compress=ov0.compressed)
@@ -1506,11 +1809,14 @@ class NewSuperMarioBrosPatch(GamePatch):
                     rom.files[bncd_id], rom.files[bncl_id]
                 )
 
-        arm9 = rom.loadArm9()
-        arm9_sec0 = bytearray(arm9.sections[0].data)
-        patch_menu_window_8_lines(arm9_sec0)
-        arm9.sections[0].data = arm9_sec0
-        rom.arm9 = arm9.save(compress=True)
+        # Patch "Touch!" -> "Press R!" speech bubble above the in-stage reserve item icon:
+        for ncg_path in (
+            "uiStudio/UI_O_1P_game_in_d_ncg.bin.EEN",
+            "uiStudio/UI_O_1P_game_in_d_ncg.bin",
+        ):
+            ncg_id = rom.filenames.idOf(ncg_path)
+            if ncg_id is not None:
+                rom.files[ncg_id] = patch_press_r_bubble(rom.files[ncg_id])
 
         rom.arm9OverlayTable = ndspy.code.saveOverlayTable(overlays)
 

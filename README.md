@@ -14,6 +14,7 @@ OneDS specifically targets Nintendo DS games that **do not rely on the touch scr
 | :--- | :--- | :--- | :--- |
 | **New Super Mario Bros.** | `A2DE` (USA), `A2DP` (EUR) | Playable (single-player Mario Game) | [Guide](docs/games/new-super-mario-bros.md) |
 | **Tomb Raider: Underworld** | `YX8E` (USA) | Playable | [Guide](docs/games/tomb-raider-underworld.md) |
+| **Mario Kart DS** | `AMCE` (USA) | Playable | [Guide](docs/games/mario-kart-ds.md) |
 
 ![New Super Mario Bros. OneDS Pause Menu](ScreenShots/new-super-mario-bros-menu.png)
 
@@ -31,6 +32,7 @@ OneDS/
 ├── pyproject.toml
 ├── docs/
 │   └── games/
+│       ├── mario-kart-ds.md            # Per-game player guide & controls
 │       ├── new-super-mario-bros.md     # Per-game player guide & controls
 │       └── tomb-raider-underworld.md   # Per-game player guide & controls
 ├── src/
@@ -39,9 +41,11 @@ OneDS/
 │       ├── rom.py          # .nds header parsing & ROM helpers
 │       └── patches/
 │           ├── base.py     # GamePatch interface
+│           ├── mario_kart_ds.py             # Mario Kart DS patch module
 │           ├── nsmb.py     # New Super Mario Bros. patch module
 │           └── tomb_raider_underworld.py  # Tomb Raider: Underworld patch module
 └── tests/
+    ├── test_mario_kart_patch.py
     ├── test_nsmb_patch.py
     ├── test_rom.py
     └── test_tomb_raider_patch.py

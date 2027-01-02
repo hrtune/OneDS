@@ -4,19 +4,20 @@ Single-screen (top-screen-only, touchless) conversion guide for **Tomb Raider: U
 
 ## Changed Controls Summary
 
-| Screen | Action | Original DS | OneDS |
-| :--- | :--- | :--- | :--- |
-| **Title Screen** | Advance to Profiles / Main Menu | *(Profiles shown on bottom screen simultaneously)* | Press **A** or **Start** |
-| **Chapter Transition** | Advance from Splash Artwork to Chapter Intro | *(Artwork on top, intro text on bottom)* | Press **A** or **Start** |
-| **In-Game** | Open / Close Weapon & Item Screen | Always visible on bottom screen (tap icons) | Press **Select** (pauses gameplay and shows on top screen; **B** or **Select** closes) |
-| **Item Screen** | Select & Equip Weapon / Use Health Bag | Tap icon on bottom screen | **D-Pad** (3×2 grid: Shotgun, Rifle, Hammer, Uzi, Pistols, Health Bag) + **A** |
-| **In-Game** | Help On Demand (Hint) | Press **Select** | Press **Select + A** |
-| **Touch Puzzles** | Move virtual stylus cursor | Touch / drag with stylus on bottom screen | **D-Pad** (`2 px/frame`; `6 px/frame` in Bat Shooting) |
-| **Touch Puzzles** | Fast cursor movement | *(n/a)* | Hold **L** (`4 px/frame`; `12 px/frame` in Bat Shooting) |
-| **Touch Puzzles** | Tap / Drag | Touch & drag stylus | Hold **A** (cursor turns red while active) |
-| **Touch Puzzles** | Blow dust off Plinths (Moon / Sun / Eye) | Blow into DS microphone | Hold **A** (or **R**) — real microphone also still works |
-| **Touch Puzzles** | Peek at the other screen (e.g., Shiva dial / Lara) | *(both screens visible simultaneously)* | Hold **X** |
-| **Touch Puzzles** | Skip / Auto-complete puzzle | *(n/a)* | Press **Select** |
+| Screen | Action | OneDS |
+| :--- | :--- | :--- |
+| **Boot Logos** | Skip company logos | Press **A** or **Start** |
+| **Title Screen** | Advance to Profiles / Main Menu | Press **A** or **Start** |
+| **Chapter Transition** | Advance from Splash Artwork to Chapter Intro | Press **A** or **Start** |
+| **In-Game** | Open / Close Weapon & Item Screen | Press **Select** (pauses gameplay and shows on top screen; **B** or **Select** closes) |
+| **Item Screen** | Select & Equip Weapon / Use Health Bag | **D-Pad** (3×2 grid: Shotgun, Rifle, Hammer, Uzi, Pistols, Health Bag) + **A** |
+| **In-Game** | Help On Demand (Hint) | Press **Select + A** |
+| **Touch Puzzles** | Move virtual stylus cursor | **D-Pad** (`2 px/frame`; `6 px/frame` in Bat Shooting) |
+| **Touch Puzzles** | Fast cursor movement | Hold **L** (`4 px/frame`; `12 px/frame` in Bat Shooting) |
+| **Touch Puzzles** | Tap / Drag | Hold **A** (cursor turns red while active) |
+| **Touch Puzzles** | Blow dust off Plinths (Moon / Sun / Eye) | Hold **A** (or **R**) — real microphone also still works |
+| **Touch Puzzles** | Peek at the other screen (e.g., Shiva dial / Lara) | Hold **X** |
+| **Touch Puzzles** | Skip / Auto-complete puzzle | Press **Select** |
 
 > All other core gameplay controls (movement, jumping, grappling, combat, grenades on **L**, **Start** for Pause Menu) are unchanged from the original game.
 
@@ -29,6 +30,9 @@ Single-screen (top-screen-only, touchless) conversion guide for **Tomb Raider: U
   - **Title Screen → Profiles**: Shows Lara Croft's title screen on top first, then transitions to the Profiles / Main Menu on top when **A** or **Start** is pressed.
   - **Chapter Artwork → Chapter Intro**: Shows the full-screen chapter artwork on top first, then switches to the chapter introduction text on top when **A** or **Start** is pressed (skipping unnecessary blank black transition screens).
 - **Relocated UI**: Loading spinner (`BabyLoadingScreen`), all tutorial/dialog/hint popups (`PopupMenu`), and the in-game Start Menu (`ScopedPause` + submenus) are all routed to the top screen.
+- **Skippable Boot Logos & Faster Transitions**:
+  - **Company Logos**: All boot splash logos (Nintendo, Eidos, Crystal Dynamics, Santa Cruz Games, Mobiclip) can be skipped immediately by pressing **A** or **Start** while still safely finishing background boot asset loading.
+  - **Faster Loading**: Removed the artificial 16-frame post-load fade-out wait on `BabyLoadingScreen` and sped up scene/loading `FadeIn`/`FadeOut` transitions by ~3.5×.
 
 ### Weapon & Item Screen
 - Press **Select** during gameplay to freeze the game and bring up the Weapon/Item Screen on the top screen.

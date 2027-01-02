@@ -4,16 +4,18 @@ Single-screen (top-screen-only, touchless) conversion guide for **New Super Mari
 
 ## Changed Controls Summary
 
-| Screen | Action | Original DS | OneDS |
-| :--- | :--- | :--- | :--- |
-| **Title Screen** | Start *Mario Game* | Tap **Mario Game** on bottom screen | Press **Start** or **A** |
-| **File Select** | Return to Title Screen | Press **B** (bottom screen) | Press **B** (now on top screen) |
-| **Stage Select** | Open World Select | Always visible on bottom screen | Press **Select** |
-| **World Select** | Move world cursor (`▼`) | Tap a world on bottom screen | **D-Pad** (**Left/Right**, plus **Up/Down** for W3/W4 and W6/W7) |
-| **World Select** | Travel to selected world | Tap a world on bottom screen | Press **A** |
-| **World Select** | Close World Select | *(always open on bottom screen)* | Press **B** or **Select** |
-| **In-Stage** | Check Score, Lives, Star Coins & Reserve Item | Always visible on bottom screen | Press **Start** (shown inside the Pause Menu) |
-| **In-Stage** | Use Reserve Item | Tap the item box on bottom-right screen | Press **Start** → select **Use Item** → press **A** |
+| Screen | Action | OneDS |
+| :--- | :--- | :--- |
+| **Title Screen** | Start *Mario Game* | Press **Start** or **A** |
+| **File Select** | Return to Title Screen | Press **B** (now on top screen) |
+| **Stage Select** | Open World Select | Press **Select** |
+| **World Select** | Move world cursor (`▼`) | **D-Pad** (**Left/Right**, plus **Up/Down** for W3/W4 and W6/W7) |
+| **World Select** | Travel to selected world | Press **A** |
+| **World Select** | Close World Select | Press **B** or **Select** |
+| **In-Stage** | Peek at Bottom Screen (Stage Progress, Reserve Item, HUD) | Hold **X** (swaps bottom screen onto top; release to return) |
+| **In-Stage** | Quick-Use Reserve Item | Hold **X** + press **R** (or **Start** → **Use Item** → **A**) |
+| **In-Stage** | Run / Fireball | **Y** only (**X** is unmapped so peeking never throws fireballs or dashes) |
+| **In-Stage** | Check Score, Lives, Star Coins & Reserve Item | Hold **X** or press **Start** (shown inside the Pause Menu) |
 
 > All other gameplay controls (movement, jumping, ground pound, wall jump, **Start** for Stage Select menu / Pause Menu) are unchanged from the original game.
 
@@ -28,6 +30,7 @@ Single-screen (top-screen-only, touchless) conversion guide for **New Super Mari
 ### Relocated to the Top Screen
 - **File Select**: Moved from the bottom screen to the top screen when entering *Mario Game*.
 - **World Select**: Toggled onto the top screen with **Select** from Stage Select, with full D-pad cursor navigation (`▼` over unlocked worlds `W1–W8`) and **A** to travel. The bottom banner graphic is updated from *"Tap a world to travel there."* to *"Select a world to travel there."*
+- **Stage HUD Peek (Hold X) & Quick-Use Item (X + R)**: Holding **X** during a stage temporarily swaps the full bottom-screen Stage HUD (Mario's progress bar, reserve item box, score, lives, and Star Coins) onto the top screen while blanking the bottom screen. Pressing **R** while holding **X** immediately drops the reserve item without pausing, and the speech bubble above the reserve item icon is updated from *"Touch!"* to *"Press R!"* (shown whenever a usable item is held). Releasing **X** (or pressing **Start**) immediately returns gameplay to the top screen. `X` is unmapped from Run/Fireball (**Y** handles Run/Fireball).
 - **Stage HUD & Reserve Item**: Moved into the in-stage **Pause Menu** (`Start`), expanded to 7 lines inside the white-framed menu box (with **Quit** removed):
   - **Use Item: `<Item>`** — selectable; closes the pause menu and drops the reserve item (or plays an error buzz if `None`).
   - **Score: `00000000`** — live 8-digit score (non-selectable).

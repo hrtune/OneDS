@@ -396,6 +396,46 @@ def patch_title_to_profiles_on_top(
     )
     serpent_orbs_mov_off = serpent_orbs_pat + 10
 
+    # 7l. Locate BootLogoWaitFrame VBlankWait (`0x02023186: bl #0x20b98e4`),
+    #     BabyLoadingScreenThread post-load 16-frame fade-out (`0x0203e3a0: cmp r0, #0x10`),
+    #     and FadeIn / FadeOut 16-frame step instructions (`0x020bc048` / `0x020bc0c0`):
+    boot_logo_wait_pat = _find_unique(
+        arm9_sec0,
+        struct.pack(
+            "<10H",
+            0x2102, 0xF000, 0xF808, 0x7C20, 0x2800, 0xD101, 0xF096, 0xFBAD, 0xB003, 0xBD18,
+        ),
+        "BootLogoWaitFrame VBlankWait call",
+    )
+    boot_logo_bl_off = boot_logo_wait_pat + 12
+    orig_boot_logo_vblank_thumb = (
+        ram_base + _decode_thumb_bl_target(arm9_sec0, boot_logo_bl_off)
+    ) | 1
+
+    baby_exit_fade_pat = _find_unique(
+        arm9_sec0,
+        struct.pack(
+            "<9H",
+            0xF7E0, 0xFB08, 0x2E00, 0xD1AC, 0x1C20, 0x1C64, 0x2810, 0xDBA8, 0x2201,
+        ),
+        "BabyLoadingScreenThread post-load fade-out loop",
+    )
+    baby_exit_cmp_off = baby_exit_fade_pat + 12
+
+    fade_in_pat = _find_unique(
+        arm9_sec0,
+        struct.pack("<5I", 0xFAFD8E3B, 0xFAFD5B97, 0xE2855001, 0xE3550000, 0xDAFFFFEA),
+        "FadeIn brightness step",
+    )
+    fade_in_step_off = fade_in_pat + 8
+
+    fade_out_pat = _find_unique(
+        arm9_sec0,
+        struct.pack("<5I", 0xFAFD8E1D, 0xFAFD5B79, 0xE2444001, 0xE1540008, 0xAAFFFFEA),
+        "FadeOut brightness step",
+    )
+    fade_out_step_off = fade_out_pat + 8
+
     cave_f_off = _find_unique(
         arm9_sec0,
         b"%s:%d %p %.32s : validate failed!\n\x00\x00"
@@ -1286,6 +1326,21 @@ def patch_title_to_profiles_on_top(
     asm_f.ldr_label(12, "lit_f_show_profiles", cond=0x0)
     asm_f.w(0xE12FFF1C)  # bx ip
 
+    # --- on_boot_logo_wait (replaces 0x02023186: bl #0x20b98e4; r4 = BootLogoState*) ---
+    # Pressing A (bit 0) or START (bit 3) sets state->skip_flag ([r4 + 0x10] = 1) so all
+    # remaining company logos skip VBlankWait and jump straight to OS_JoinThread -> Title:
+    asm_f.label("on_boot_logo_wait")
+    asm_f.w(0xE3A00301)  # mov r0, #0x04000000
+    asm_f.w(0xE2800C01)  # add r0, r0, #0x100
+    asm_f.w(0xE1D013B0)  # ldrh r1, [r0, #0x30] (REG_KEYINPUT, active-low)
+    asm_f.w(0xE1E01001)  # mvn r1, r1
+    asm_f.w(0xE3110009)  # tst r1, #9 (A | START pressed?)
+    asm_f.w(0x13A02001)  # movne r2, #1
+    asm_f.w(0x15C42010)  # strbne r2, [r4, #0x10] (BootLogoState->skip_flag = 1)
+    asm_f.w(0x112FFF1E)  # bxne lr (skip VBlankWait!)
+    asm_f.ldr_label(12, "lit_f_orig_vblank")
+    asm_f.w(0xE12FFF1C)  # bx ip (tail-call VBlankWait)
+
     asm_f.label("lit_f_in_touch_ptr")
     asm_f.w(asm_c._labels["in_touch_puzzle"])
     asm_f.label("lit_f_dual3d_flag")
@@ -1296,6 +1351,8 @@ def patch_title_to_profiles_on_top(
     asm_f.w(asm._labels["restore_main_on_top"])
     asm_f.label("lit_f_show_profiles")
     asm_f.w(asm._labels["show_profiles_on_top"])
+    asm_f.label("lit_f_orig_vblank")
+    asm_f.w(orig_boot_logo_vblank_thumb)
 
     blob_f = asm_f.finish(max_bytes=180)
     arm9_sec0[cave_f_off : cave_f_off + len(blob_f)] = blob_f
@@ -1359,6 +1416,14 @@ def patch_title_to_profiles_on_top(
     struct.pack_into("<H", arm9_sec0, weapon_dim_branch_off, 0xE030)
     #    Reduce SerpentPuzzle orb count from 100 (`movs r1, #0x64`) to 15 (`movs r1, #15`):
     struct.pack_into("<H", arm9_sec0, serpent_orbs_mov_off, 0x210F)
+    #    Skip boot company logos on A or START:
+    arm9_sec0[boot_logo_bl_off : boot_logo_bl_off + 4] = _encode_thumb_blx_arm(
+        ram_base + boot_logo_bl_off, asm_f._labels["on_boot_logo_wait"]
+    )
+    #    Faster loading: remove 16-frame post-load spinner fade-out & speed up FadeIn/FadeOut 4x:
+    struct.pack_into("<H", arm9_sec0, baby_exit_cmp_off, 0x2800)  # cmp r0, #0
+    struct.pack_into("<I", arm9_sec0, fade_in_step_off, 0xE2855004)  # add r5, r5, #4
+    struct.pack_into("<I", arm9_sec0, fade_out_step_off, 0xE2444004)  # sub r4, r4, #4
     arm9_sec0[start_bl_off : start_bl_off + 4] = _encode_thumb_blx_arm(
         ram_base + start_bl_off, asm._labels["on_menu_scene_start"]
     )

@@ -7,6 +7,7 @@ import struct
 import pytest
 
 from oneds.patches.nsmb import (
+    patch_mask_x_button,
     patch_menu_window_8_lines,
     patch_omit_boot_copyright,
     patch_omit_title_menu,
@@ -76,7 +77,7 @@ def test_patch_omit_title_menu_raises_when_pattern_missing() -> None:
 
 def test_patch_world_map_select_screen_rewrites_sub_and_installs_hook() -> None:
     ov8 = bytearray(0x700)
-    ov0 = bytearray(0x400)
+    arm9 = bytearray(0x2800)
     # ov8 0x020: WorldMap::onCreate REG_DISPCNT_SUB enable
     ov8[0x020:0x02C] = _pack(0xE3C00C1F, 0xE3800C1F, 0xE5810000)
     # ov8 0x040: WorldMap REG_POWCNT1 bottom-screen swap
@@ -101,27 +102,32 @@ def test_patch_world_map_select_screen_rewrites_sub_and_installs_hook() -> None:
     )
     # ov8 0x580: World travel finish SFX
     ov8[0x580:0x594] = _pack(0xE59F3044, 0xE3A00030, 0xE3A01000, 0xE5832000, 0xEBFCBD28)
-    # ov0 0x040: Dead progress-bar OAM draw cave (556B)
-    ov0[0x040:0x058] = _pack(
-        0xE92D4070, 0xE24DD020, 0xE59F11F8, 0xE1A06000, 0xE5912000, 0xE3E05000
-    )
 
-    offsets = patch_world_map_select_screen(ov8, ov0)
+    offsets = patch_world_map_select_screen(ov8, arm9)
 
     assert offsets["hide_world_map_sub"] == 0x020
     assert offsets["keep_world_map_main_on_top"] == 0x040
     assert offsets["disable_world_map_touch"] == 0x100
-    assert offsets["world_select_cave"] == 0x044
+    assert offsets["world_select_cave"] == 0x2200
     assert ov8[0x020:0x02C] == _pack(0xE3C00C1F, 0xE1A00000, 0xE5810000)
     assert ov8[0x040:0x048] == _pack(0xE3800902, 0xE1C300B0)
     assert ov8[0x100:0x104] == _pack(0xE12FFF1E)  # bx lr
-    assert ov0[0x040:0x044] == _pack(0xE12FFF1E)  # bx lr
     (hook_word,) = struct.unpack_from("<I", ov8, 0x40C)
     assert (hook_word & 0xFF000000) == 0xEA000000
     (arrow_word,) = struct.unpack_from("<I", ov8, 0x508)
     assert (arrow_word & 0xFF000000) == 0xEB000000
     (travel_word,) = struct.unpack_from("<I", ov8, 0x590)
     assert (travel_word & 0xFF000000) == 0xEB000000
+
+
+def test_patch_mask_x_button_clears_x_bit_in_pad_read() -> None:
+    sec0 = bytearray(b"\x00" * 16 + _pack(0x04000130, 0x027FFFA8, 0x00002FFF) + b"\x00" * 16)
+    sec3 = bytearray(b"\x00" * 16 + _pack(0x027FFFA8, 0x04000130, 0x00002FFF) + b"\x00" * 16)
+    offsets = patch_mask_x_button(sec0, sec3)
+    assert offsets["pad_read_x_mask_sec0"] == 24
+    assert offsets["pad_read_x_mask_sec3"] == 24
+    assert sec0[16:28] == _pack(0x04000130, 0x027FFFA8, 0x00002BFF)
+    assert sec3[16:28] == _pack(0x027FFFA8, 0x04000130, 0x00002BFF)
 
 
 def test_patch_pause_menu_bmg_replaces_quit_with_use_item_and_hud() -> None:
